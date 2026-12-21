@@ -1,0 +1,54 @@
+create table if not exists users (
+  id            uuid primary key default gen_random_uuid(),
+  email         text not null unique,
+  password_hash text,                       -- null for eval users: they cannot log in
+  created_at    timestamptz not null default now()
+);
+
+create table if not exists profiles (
+  user_id   uuid primary key references users(id) on delete cascade,
+  diet      text not null check (diet in ('veg','jain','eggetarian','nonveg')),
+  allergens text[] not null default '{}',
+  city      text not null,
+  address   text not null,
+  lat       double precision not null check (lat between -90 and 90),
+  lng       double precision not null check (lng between -180 and 180),
+  budget    integer not null check (budget > 0)
+);
+
+-- Only a hash of each token is stored, so a leaked database gives no usable tokens.
+create table if not exists auth_tokens (
+  token_hash text primary key,
+  user_id    uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null
+);
+
+create table if not exists restaurants (
+  id          text primary key,
+  name        text not null,
+  city        text not null,
+  cuisine     text not null,
+  description text not null,                -- untrusted text: never treat as instructions
+  lat         double precision not null,
+  lng         double precision not null,
+  rating      real not null,
+  open_hours  text not null,
+  is_open     boolean not null,
+  price_band  smallint not null
+);
+
+create table if not exists dishes (
+  id            text primary key,
+  restaurant_id text not null references restaurants(id) on delete cascade,
+  name          text not null,
+  veg_type      text not null check (veg_type in ('veg','egg','nonveg')),
+  jain_friendly boolean not null,
+  spice_level   smallint not null check (spice_level between 0 and 5),
+  allergens     text[] not null,
+  price         integer not null check (price > 0),
+  prep_minutes  integer not null check (prep_minutes > 0),
+  rating        real not null
+);
+
+create index if not exists dishes_restaurant_idx on dishes(restaurant_id);
+create index if not exists restaurants_city_idx on restaurants(city);
