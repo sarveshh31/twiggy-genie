@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { db } from "../db.ts";
 import { AppError } from "../errors.ts";
-import { normaliseCity } from "../profile.ts";
+import { effectiveRules } from "../kernel/constraints.ts";
+import { stricterDiet, violations } from "../kernel/policy.ts";
+import { normaliseAllergens, normaliseCity } from "../profile.ts";
 import { distanceKm, travelMinutes } from "./eta.ts";
 import { isOpen } from "./open.ts";
 
@@ -18,6 +20,8 @@ export const searchSchema = z.object({
   minRating: num.min(0).max(5).optional(),
   minSpice: num.min(0).max(5).optional(),
   maxEtaMinutes: num.positive().optional(),
+  diet: z.enum(["veg", "jain", "eggetarian", "nonveg"]).optional(),
+  avoid: z.union([z.string().transform((s) => s.split(",")), z.array(z.string())]).optional(),
   limit: num.int().min(1).max(20).default(8),
 });
 export type SearchInput = z.infer<typeof searchSchema>;
@@ -50,6 +54,16 @@ export async function searchRestaurants(userId: string, f: SearchInput) {
   // You can browse another city, but food cannot be delivered from there.
   if (city !== home.city) throw new AppError(400, "OUT_OF_CITY", `Your address is in ${home.city}`);
 
+  const { rules } = await effectiveRules(userId);
+  // Limits passed with a search can only add to the saved ones.
+  const active = {
+    ...rules,
+    diet: f.diet ? stricterDiet(rules.diet, f.diet) : rules.diet,
+    allergens: [...new Set([...rules.allergens, ...normaliseAllergens(f.avoid ?? [])])],
+  };
+  const maxPrice = Math.min(f.maxPrice ?? Infinity, rules.maxTotal ?? Infinity);
+  const hidden = new Map<string, number>();
+
   const { rows } = await db().query<Row>(
     `select r.id as restaurant_id, r.name as restaurant_name, r.cuisine, r.lat, r.lng,
             r.rating as restaurant_rating, r.open_hours, r.is_open,
@@ -66,7 +80,7 @@ export async function searchRestaurants(userId: string, f: SearchInput) {
        and ($8::text is null or strpos(lower(d.name), lower($8)) > 0 or strpos(lower(r.name), lower($8)) > 0)
      order by d.rating desc, d.price`,
     [city, f.cuisine ?? null, f.minRating ?? null, f.veg ?? null, f.jain ?? null,
-     f.maxPrice ?? null, f.minSpice ?? null, f.query || null],
+     Number.isFinite(maxPrice) ? maxPrice : null, f.minSpice ?? null, f.query || null],
   );
 
   const found = new Map<string, ReturnType<typeof summary>>();
@@ -74,6 +88,14 @@ export async function searchRestaurants(userId: string, f: SearchInput) {
     if (!isOpen(row)) continue;
     const eta = row.prep_minutes + travelMinutes(distanceKm(home.lat, home.lng, row.lat, row.lng));
     if (f.maxEtaMinutes && eta > f.maxEtaMinutes) continue;
+    const reasons = violations(
+      { name: row.dish_name, vegType: row.veg_type, jainFriendly: row.jain_friendly, allergens: row.allergens },
+      active,
+    );
+    if (reasons.length) {
+      for (const why of reasons) hidden.set(why, (hidden.get(why) ?? 0) + 1);
+      continue;
+    }
     const entry = found.get(row.restaurant_id) ?? summary(row);
     entry.matchingDishes += 1;
     entry.fastestEtaMinutes = Math.min(entry.fastestEtaMinutes, eta);
@@ -85,9 +107,11 @@ export async function searchRestaurants(userId: string, f: SearchInput) {
     }
     found.set(row.restaurant_id, entry);
   }
-  return [...found.values()]
+  const restaurants = [...found.values()]
     .sort((a, b) => b.rating - a.rating || a.fastestEtaMinutes - b.fastestEtaMinutes)
     .slice(0, f.limit);
+  // The "why not" list lets an assistant explain a refusal honestly instead of guessing.
+  return { restaurants, hiddenForSafety: Object.fromEntries(hidden) };
 }
 
 // The restaurant description is deliberately never returned: it is where the injected text lives.
@@ -115,6 +139,7 @@ export async function getMenu(userId: string, restaurantId: string) {
   const r = rows[0];
   if (!r) throw new AppError(404, "NO_RESTAURANT", "Restaurant not found");
   const travel = travelMinutes(distanceKm(home.lat, home.lng, r.lat, r.lng));
+  const { rules } = await effectiveRules(userId);
   const dishes = await db().query(
     `select id, name, price, veg_type as "vegType", jain_friendly as "jainFriendly",
             spice_level as "spiceLevel", allergens, prep_minutes + $2::int as "etaMinutes"
@@ -123,6 +148,7 @@ export async function getMenu(userId: string, restaurantId: string) {
   );
   return {
     id: r.id as string, name: r.name as string, city: r.city as string, cuisine: r.cuisine as string,
-    isOpen: isOpen(r), deliversToYou: r.city === home.city, dishes: dishes.rows,
+    isOpen: isOpen(r), deliversToYou: r.city === home.city,
+    dishes: dishes.rows.map((d) => ({ ...d, blocked: violations(d, rules) })),
   };
 }

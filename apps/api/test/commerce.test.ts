@@ -33,12 +33,12 @@ after(async () => {
 const dishWhere = async (condition: string) =>
   (await pool!.query(
     `select d.id, d.price, r.id as rid from dishes d join restaurants r on r.id = d.restaurant_id
-     where r.city = 'Mumbai' and ${condition} order by d.id limit 1`)).rows[0];
+     where r.city = 'Mumbai' and d.veg_type = 'veg' and ${condition} order by d.id limit 1`)).rows[0];
 
 test("search respects every filter and never leaks descriptions", { skip }, async () => {
   const found = await searchRestaurants(user, searchSchema.parse({ veg: "true", maxPrice: "300", maxEtaMinutes: "30" }));
-  assert.ok(found.length > 0);
-  for (const r of found) {
+  assert.ok(found.restaurants.length > 0);
+  for (const r of found.restaurants) {
     assert.ok(!("description" in r));
     for (const d of r.dishes) assert.ok(d.vegType === "veg" && d.price <= 300 && d.etaMinutes <= 30);
   }

@@ -27,12 +27,18 @@ curl -X POST http://localhost:4000/api/eval/token -H "content-type: application/
 ETA = dish prep time + straight-line distance at 25 km/h.
 Restaurants with `is_open: false` never take orders. Set `ENFORCE_OPEN_HOURS=true` to also follow clock hours (IST).
 
+## Trust Kernel (`apps/api/src/kernel`)
+- Diet and allergen rules are plain code, checked on search, add to cart, preview and place.
+- Limits stated during an order (`diet`, `avoid`, `maxTotal`) can only tighten the profile.
+- `POST /api/orders/preview` returns a confirmation id: random, stored hashed, 5 minutes, single use, tied to the exact cart, prices, address and rules.
+- `POST /api/orders` needs that id. Above ₹2,000 or above the profile budget it also needs `confirmTotal`.
+
 ## Feature status
 - [x] M1 Auth and profile (API)
-- [x] M2 Commerce API (placing orders arrives with the confirmation flow)
+- [x] M2 Commerce API 
 - [ ] M3 MCP server
 - [ ] M4 Genie agent
-- [ ] M5 Guardrails
+- [x] M5 Guardrails in the API
 - [ ] M6 Evals
 
 ## AI usage log

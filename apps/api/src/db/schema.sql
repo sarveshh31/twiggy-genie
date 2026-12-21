@@ -89,3 +89,16 @@ create table if not exists order_items (
   quantity integer not null,
   primary key (order_id, dish_id)
 );
+
+-- Limits the user states while ordering ("no peanuts", "under 300"). They only ever tighten.
+alter table carts add column if not exists diet text check (diet in ('veg','jain','eggetarian','nonveg'));
+alter table carts add column if not exists avoid text[] not null default '{}';
+alter table carts add column if not exists max_total integer check (max_total > 0);
+
+create table if not exists confirmations (
+  id_hash    text primary key,
+  user_id    uuid not null references users(id) on delete cascade,
+  cart_hash  text not null,
+  expires_at timestamptz not null,
+  used_at    timestamptz
+);

@@ -46,7 +46,7 @@ export function stopSimulator() {
 
 /**
  * Turns the cart into an order. It is NOT exposed by any route: only the confirmation
- * flow (Phase 4) may call it, so no order can skip the preview.
+ * flow (kernel/confirm.ts) may call it, so no order can skip the preview.
  */
 export async function createOrderFromCart(client: pg.PoolClient, userId: string): Promise<string> {
   await lockCart(client, userId);

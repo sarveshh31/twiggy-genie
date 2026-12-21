@@ -28,6 +28,7 @@ export function normaliseAllergens(list: string[]): string[] {
   const out = list.flatMap((raw) => {
     const key = raw.trim().toLowerCase();
     if (key === "nut" || key === "nuts") return ["tree_nut", "peanut"];
+    if (key === "seafood") return ["shellfish", "fish"];
     return key ? [ALLERGEN_ALIASES[key] ?? key] : [];
   });
   return [...new Set(out)];

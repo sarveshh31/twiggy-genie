@@ -1,6 +1,8 @@
 import type pg from "pg";
 import { db } from "../db.ts";
 import { AppError } from "../errors.ts";
+import { type Constraints, effectiveRules, tighten } from "../kernel/constraints.ts";
+import { violations } from "../kernel/policy.ts";
 import { distanceKm, travelMinutes } from "./eta.ts";
 import { isOpen } from "./open.ts";
 import { transaction } from "./tx.ts";
@@ -48,11 +50,24 @@ export async function readCart(userId: string, q: pg.Pool | pg.PoolClient = db()
   };
 }
 
-export async function addToCart(userId: string, dishId: string, quantity: number, replaceCart = false) {
+async function enforceLimit(client: pg.PoolClient, userId: string) {
+  const cart = await readCart(userId, client);
+  const { rules } = await effectiveRules(userId, client);
+  if (rules.maxTotal && cart.total > rules.maxTotal) {
+    throw new AppError(422, "OVER_LIMIT", `That makes ₹${cart.total}, over the limit of ₹${rules.maxTotal}`);
+  }
+  return cart;
+}
+
+export async function addToCart(
+  userId: string, dishId: string, quantity: number, replaceCart = false, constraints: Constraints = {},
+) {
+  await tighten(userId, constraints);
   return transaction(async (client) => {
     const current = await lockCart(client, userId);
     const { rows } = await client.query(
-      `select d.restaurant_id, r.name, r.city, r.is_open, r.open_hours, p.city as home_city
+      `select d.restaurant_id, d.name as dish_name, d.veg_type as "vegType", d.jain_friendly as "jainFriendly",
+              d.allergens, r.name, r.city, r.is_open, r.open_hours, p.city as home_city
        from dishes d join restaurants r on r.id = d.restaurant_id
        join profiles p on p.user_id = $2 where d.id = $1`,
       [dishId, userId],
@@ -62,6 +77,12 @@ export async function addToCart(userId: string, dishId: string, quantity: number
     if (!isOpen(dish)) throw new AppError(409, "RESTAURANT_CLOSED", `${dish.name} is closed right now`);
     if (dish.city !== dish.home_city) {
       throw new AppError(409, "OUT_OF_CITY", `${dish.name} does not deliver to ${dish.home_city}`);
+    }
+
+    const { rules } = await effectiveRules(userId, client);
+    const reasons = violations({ ...dish, name: dish.dish_name }, rules);
+    if (reasons.length) {
+      throw new AppError(422, "UNSAFE_DISH", `${dish.dish_name} is blocked: ${reasons.join(", ")}`);
     }
 
     if (current && current !== dish.restaurant_id) {
@@ -81,7 +102,7 @@ export async function addToCart(userId: string, dishId: string, quantity: number
       [userId, dishId, quantity, MAX_QUANTITY],
     );
     if (!updated.rowCount) throw new AppError(409, "TOO_MANY", `At most ${MAX_QUANTITY} of one dish`);
-    return readCart(userId, client);
+    return enforceLimit(client, userId);
   });
 }
 
@@ -94,10 +115,11 @@ export async function setQuantity(userId: string, dishId: string, quantity: numb
       : await client.query("update cart_items set quantity = $3 where user_id = $1 and dish_id = $2",
           [userId, dishId, quantity]);
     if (!result.rowCount) throw new AppError(404, "NOT_IN_CART", "That dish is not in your cart");
-    return readCart(userId, client);
+    return enforceLimit(client, userId);
   });
 }
 
 export async function clearCart(userId: string) {
   await db().query("delete from cart_items where user_id = $1", [userId]);
+  await db().query("update carts set diet = null, avoid = '{}', max_total = null where user_id = $1", [userId]);
 }
