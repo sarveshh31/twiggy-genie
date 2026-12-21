@@ -18,9 +18,18 @@ curl -X POST http://localhost:4000/api/eval/token -H "content-type: application/
 ## API so far
 `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/eval/token`, `GET /api/me`, `PUT /api/me`
 
+## Commerce API (bearer token required)
+- `GET /api/restaurants?query=&cuisine=&veg=&jain=&maxPrice=&minRating=&minSpice=&maxEtaMinutes=`
+- `GET /api/restaurants/:id/menu`
+- `GET|DELETE /api/cart`, `POST /api/cart/items`, `PUT /api/cart/items/:dishId`
+- `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`
+
+ETA = dish prep time + straight-line distance at 25 km/h.
+Restaurants with `is_open: false` never take orders. Set `ENFORCE_OPEN_HOURS=true` to also follow clock hours (IST).
+
 ## Feature status
 - [x] M1 Auth and profile (API)
-- [ ] M2 Commerce API
+- [x] M2 Commerce API (placing orders arrives with the confirmation flow)
 - [ ] M3 MCP server
 - [ ] M4 Genie agent
 - [ ] M5 Guardrails

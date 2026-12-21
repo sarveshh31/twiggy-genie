@@ -1,10 +1,14 @@
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
+import { createCommerceRoutes } from "./commerce/routes.ts";
 import { dbStatus } from "./db.ts";
+import { AppError } from "./errors.ts";
 import { createRoutes } from "./routes.ts";
 
 const onError: ErrorRequestHandler = (err, _req, res, _next) => {
-  if (err instanceof z.ZodError) {
+  if (err instanceof AppError) {
+    res.status(err.status).json({ error: err.message, code: err.code });
+  } else if (err instanceof z.ZodError) {
     res.status(400).json({ error: "Invalid input", issues: err.issues.map((i) => `${i.path.join(".")}: ${i.message}`) });
   } else if (err.code === "23505") {
     res.status(409).json({ error: "That email is already registered" });
@@ -28,6 +32,7 @@ export function createApp() {
   });
 
   app.use("/api", createRoutes());
+  app.use("/api", createCommerceRoutes());
   app.use(onError);
   return app;
 }

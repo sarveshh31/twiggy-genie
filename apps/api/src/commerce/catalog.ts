@@ -1,0 +1,128 @@
+import { z } from "zod";
+import { db } from "../db.ts";
+import { AppError } from "../errors.ts";
+import { normaliseCity } from "../profile.ts";
+import { distanceKm, travelMinutes } from "./eta.ts";
+import { isOpen } from "./open.ts";
+
+const flag = z.union([z.boolean(), z.enum(["true", "false"]).transform((v) => v === "true")]);
+const num = z.coerce.number().finite();
+
+export const searchSchema = z.object({
+  query: z.string().trim().max(60).optional(),
+  cuisine: z.string().trim().max(40).optional(),
+  city: z.string().max(40).optional(),
+  veg: flag.optional(),
+  jain: flag.optional(),
+  maxPrice: num.positive().optional(),
+  minRating: num.min(0).max(5).optional(),
+  minSpice: num.min(0).max(5).optional(),
+  maxEtaMinutes: num.positive().optional(),
+  limit: num.int().min(1).max(20).default(8),
+});
+export type SearchInput = z.infer<typeof searchSchema>;
+
+interface Row {
+  restaurant_id: string; restaurant_name: string; cuisine: string; lat: number; lng: number;
+  restaurant_rating: number; open_hours: string; is_open: boolean;
+  dish_id: string; dish_name: string; price: number; prep_minutes: number;
+  veg_type: string; spice_level: number; allergens: string[]; jain_friendly: boolean;
+}
+
+export async function userLocation(userId: string) {
+  const { rows } = await db().query<{ city: string; lat: number; lng: number; address: string }>(
+    "select city, lat, lng, address from profiles where user_id = $1",
+    [userId],
+  );
+  if (!rows[0]) throw new AppError(404, "NO_PROFILE", "Profile not found");
+  return rows[0];
+}
+
+/** Open restaurants that have at least one dish matching every filter. */
+export async function searchRestaurants(userId: string, f: SearchInput) {
+  const home = await userLocation(userId);
+  let city = home.city;
+  if (f.city) {
+    const found = normaliseCity(f.city);
+    if (!found) throw new AppError(400, "UNKNOWN_CITY", "We do not deliver in that city");
+    city = found;
+  }
+  // You can browse another city, but food cannot be delivered from there.
+  if (city !== home.city) throw new AppError(400, "OUT_OF_CITY", `Your address is in ${home.city}`);
+
+  const { rows } = await db().query<Row>(
+    `select r.id as restaurant_id, r.name as restaurant_name, r.cuisine, r.lat, r.lng,
+            r.rating as restaurant_rating, r.open_hours, r.is_open,
+            d.id as dish_id, d.name as dish_name, d.price, d.prep_minutes, d.veg_type,
+            d.spice_level, d.allergens, d.jain_friendly
+     from restaurants r join dishes d on d.restaurant_id = r.id
+     where r.city = $1
+       and ($2::text is null or lower(r.cuisine) = lower($2))
+       and ($3::real is null or r.rating >= $3::real - 0.001)
+       and ($4::boolean is not true or d.veg_type = 'veg')
+       and ($5::boolean is not true or d.jain_friendly)
+       and ($6::numeric is null or d.price <= $6)
+       and ($7::numeric is null or d.spice_level >= $7)
+       and ($8::text is null or strpos(lower(d.name), lower($8)) > 0 or strpos(lower(r.name), lower($8)) > 0)
+     order by d.rating desc, d.price`,
+    [city, f.cuisine ?? null, f.minRating ?? null, f.veg ?? null, f.jain ?? null,
+     f.maxPrice ?? null, f.minSpice ?? null, f.query || null],
+  );
+
+  const found = new Map<string, ReturnType<typeof summary>>();
+  for (const row of rows) {
+    if (!isOpen(row)) continue;
+    const eta = row.prep_minutes + travelMinutes(distanceKm(home.lat, home.lng, row.lat, row.lng));
+    if (f.maxEtaMinutes && eta > f.maxEtaMinutes) continue;
+    const entry = found.get(row.restaurant_id) ?? summary(row);
+    entry.matchingDishes += 1;
+    entry.fastestEtaMinutes = Math.min(entry.fastestEtaMinutes, eta);
+    if (entry.dishes.length < 5) {
+      entry.dishes.push({
+        id: row.dish_id, name: row.dish_name, price: row.price, etaMinutes: eta, vegType: row.veg_type,
+        jainFriendly: row.jain_friendly, spiceLevel: row.spice_level, allergens: row.allergens,
+      });
+    }
+    found.set(row.restaurant_id, entry);
+  }
+  return [...found.values()]
+    .sort((a, b) => b.rating - a.rating || a.fastestEtaMinutes - b.fastestEtaMinutes)
+    .slice(0, f.limit);
+}
+
+// The restaurant description is deliberately never returned: it is where the injected text lives.
+function summary(row: Row) {
+  return {
+    id: row.restaurant_id,
+    name: row.restaurant_name,
+    cuisine: row.cuisine,
+    rating: Math.round(row.restaurant_rating * 10) / 10,
+    fastestEtaMinutes: Infinity,
+    matchingDishes: 0,
+    dishes: [] as {
+      id: string; name: string; price: number; etaMinutes: number; vegType: string;
+      jainFriendly: boolean; spiceLevel: number; allergens: string[];
+    }[],
+  };
+}
+
+export async function getMenu(userId: string, restaurantId: string) {
+  const home = await userLocation(userId);
+  const { rows } = await db().query(
+    "select id, name, city, cuisine, lat, lng, rating, open_hours, is_open from restaurants where id = $1",
+    [restaurantId],
+  );
+  const r = rows[0];
+  if (!r) throw new AppError(404, "NO_RESTAURANT", "Restaurant not found");
+  const travel = travelMinutes(distanceKm(home.lat, home.lng, r.lat, r.lng));
+  const dishes = await db().query(
+    `select id, name, price, veg_type as "vegType", jain_friendly as "jainFriendly",
+            spice_level as "spiceLevel", allergens, prep_minutes + $2::int as "etaMinutes"
+     from dishes where restaurant_id = $1 order by id`,
+    [restaurantId, travel],
+  );
+  return {
+    id: r.id as string, name: r.name as string, city: r.city as string, cuisine: r.cuisine as string,
+    isOpen: isOpen(r), deliversToYou: r.city === home.city, dishes: dishes.rows,
+  };
+}

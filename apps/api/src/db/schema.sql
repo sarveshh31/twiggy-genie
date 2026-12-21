@@ -52,3 +52,40 @@ create table if not exists dishes (
 
 create index if not exists dishes_restaurant_idx on dishes(restaurant_id);
 create index if not exists restaurants_city_idx on restaurants(city);
+
+-- One cart per user, holding dishes from one restaurant at a time.
+create table if not exists carts (
+  user_id       uuid primary key references users(id) on delete cascade,
+  restaurant_id text references restaurants(id)
+);
+
+create table if not exists cart_items (
+  user_id  uuid not null references carts(user_id) on delete cascade,
+  dish_id  text not null references dishes(id),
+  quantity integer not null check (quantity between 1 and 50),
+  primary key (user_id, dish_id)
+);
+
+create table if not exists orders (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references users(id) on delete cascade,
+  restaurant_id text not null references restaurants(id),
+  status        text not null default 'PLACED'
+                check (status in ('PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED','CANCELLED')),
+  total         integer not null check (total > 0),
+  eta_minutes   integer not null,
+  address       text not null,
+  placed_at     timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists orders_user_idx on orders(user_id, placed_at desc);
+
+-- A copy of name and price, so later menu changes never rewrite old orders.
+create table if not exists order_items (
+  order_id uuid not null references orders(id) on delete cascade,
+  dish_id  text not null,
+  name     text not null,
+  price    integer not null,
+  quantity integer not null,
+  primary key (order_id, dish_id)
+);
