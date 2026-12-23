@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Genie</title>
+<meta name="description" content="Order food by chatting. Genie checks every dish against your diet and allergies before it reaches your cart.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B7F4B'/%3E%3Cpath d='M9 17l5 5 9-12' stroke='white' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<section id="auth" hidden>
+  <div class="auth-card">
+    <h1>Twiggy Genie</h1>
+    <p class="lede">Tell Genie what you feel like eating. It checks every dish against your diet and allergies before anything reaches your cart.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-signup" aria-selected="true">Sign up</button>
+      <button role="tab" id="tab-login" aria-selected="false">Log in</button>
+    </div>
+    <form id="auth-form">
+      <label>Email <input name="email" type="email" autocomplete="email" required></label>
+      <label>Password <input name="password" type="password" minlength="8" autocomplete="current-password" required></label>
+      <div id="signup-profile"></div>
+      <p id="auth-error" class="error" role="alert"></p>
+      <button class="primary" id="auth-submit">Create account</button>
+    </form>
+    <button class="link" id="demo-btn" type="button">Just look around: instant demo account</button>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <div class="brand">Twiggy Genie</div>
+    <div id="chips" class="chips" aria-label="Your safety settings"></div>
+    <div class="head-actions">
+      <button id="slip-toggle" class="slip-toggle" type="button">Slip</button>
+      <button id="profile-btn" class="ghost" type="button">Profile</button>
+      <button id="logout-btn" class="ghost" type="button">Log out</button>
+    </div>
+  </header>
+  <main>
+    <section id="chat" aria-label="Chat with Genie">
+      <div id="log" role="log" aria-live="polite"></div>
+      <div id="starters" class="starters"></div>
+      <form id="composer">
+        <textarea id="input" rows="1" maxlength="1000" placeholder="What are you in the mood for?" aria-label="Message"></textarea>
+        <button class="primary" id="send" aria-label="Send">Send</button>
+      </form>
+    </section>
+    <aside id="slip" aria-label="Your order slip"></aside>
+  </main>
+  <dialog id="profile-dlg">
+    <form method="dialog" id="profile-form">
+      <h2>Your profile</h2>
+      <div id="profile-fields"></div>
+      <p id="profile-error" class="error" role="alert"></p>
+      <div class="dlg-actions"><button value="cancel" class="ghost" formnovalidate>Cancel</button><button class="primary" value="save">Save</button></div>
+    </form>
+  </dialog>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

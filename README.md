@@ -53,11 +53,19 @@ Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_or
 } } }
 ```
 
+## Genie (the web chat)
+Open the site root. Sign up, or use the instant demo account. Genie calls the same `/mcp` tools as any outside assistant.
+Set at least one LLM in `.env` (see `.env.example`). Any OpenAI-compatible provider works; up to three are tried in order.
+Code, not the prompt, enforces the confirmation: `apps/api/src/genie/guard.ts` only releases `place_order` after a preview the user has seen and their own "yes".
+
 ## Feature status
 - [x] M1 Auth and profile (API)
 - [x] M2 Commerce API 
 - [x] M3 MCP server
-- [ ] M4 Genie agent
+- [x] M4 Genie agent (web chat, streaming, tool trace, live cart, confirmation gate)
+- [x] G1 Streaming replies with tool trace
+- [x] G2 Preference memory from past orders
+- [x] G3 Live order tracking (SSE)
 - [x] M5 Guardrails in the API
 - [ ] M6 Evals
 

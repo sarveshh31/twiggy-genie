@@ -102,3 +102,12 @@ create table if not exists confirmations (
   expires_at timestamptz not null,
   used_at    timestamptz
 );
+
+create table if not exists conversations (
+  id         uuid primary key,
+  user_id    uuid not null references users(id) on delete cascade,
+  messages   jsonb not null default '[]',
+  state      jsonb not null default '{"turn":0,"pending":null}',
+  updated_at timestamptz not null default now()
+);
+create index if not exists conversations_user_idx on conversations(user_id, updated_at desc);

@@ -10,6 +10,7 @@ export async function requireUser(req: Request, res: Response, next: NextFunctio
     return;
   }
   res.locals.userId = userId;
+  res.locals.token = token;
   next();
 }
 
