@@ -33,10 +33,30 @@ Restaurants with `is_open: false` never take orders. Set `ENFORCE_OPEN_HOURS=tru
 - `POST /api/orders/preview` returns a confirmation id: random, stored hashed, 5 minutes, single use, tied to the exact cart, prices, address and rules.
 - `POST /api/orders` needs that id. Above ₹2,000 or above the profile budget it also needs `confirmTotal`.
 
+## MCP server
+Endpoint: `/mcp` (Streamable HTTP, `Authorization: Bearer <token>`).
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+
+**MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose "Streamable HTTP", enter the URL ending in `/mcp`, and add the token as a bearer header.
+
+**Cursor** (`mcp.json`):
+```json
+{ "mcpServers": { "twiggy": { "url": "https://YOUR-APP/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
+```
+
+**Claude Desktop** (`claude_desktop_config.json`, through the `mcp-remote` bridge):
+```json
+{ "mcpServers": { "twiggy": {
+  "command": "npx",
+  "args": ["mcp-remote", "https://YOUR-APP/mcp", "--header", "Authorization:${AUTH_HEADER}"],
+  "env": { "AUTH_HEADER": "Bearer TOKEN" }
+} } }
+```
+
 ## Feature status
 - [x] M1 Auth and profile (API)
 - [x] M2 Commerce API 
-- [ ] M3 MCP server
+- [x] M3 MCP server
 - [ ] M4 Genie agent
 - [x] M5 Guardrails in the API
 - [ ] M6 Evals

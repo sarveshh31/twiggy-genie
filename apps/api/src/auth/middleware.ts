@@ -5,6 +5,7 @@ export async function requireUser(req: Request, res: Response, next: NextFunctio
   const [scheme, token] = (req.headers.authorization ?? "").split(" ");
   const userId = scheme?.toLowerCase() === "bearer" && token ? await userIdFromToken(token) : null;
   if (!userId) {
+    res.setHeader("WWW-Authenticate", "Bearer");
     res.status(401).json({ error: "Missing or invalid bearer token" });
     return;
   }

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { createCommerceRoutes } from "./commerce/routes.ts";
 import { dbStatus } from "./db.ts";
 import { AppError } from "./errors.ts";
+import { homePage } from "./home.ts";
+import { createMcpRoute } from "./mcp/route.ts";
 import { createRoutes } from "./routes.ts";
 
 const onError: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -26,6 +28,10 @@ export function createApp() {
   app.set("trust proxy", 1); // hosted behind one proxy: needed to see the real client IP
   app.use(express.json({ limit: "100kb" }));
 
+  app.get("/", (_req, res) => void res.type("html").send(homePage));
+  // For uptime pings: touches no database, so the database can sleep.
+  app.get("/ping", (_req, res) => void res.send("ok"));
+
   app.get("/health", async (_req, res) => {
     const database = await dbStatus();
     res.status(database === "unreachable" ? 503 : 200).json({ service: "twiggy-api", database });
@@ -33,6 +39,7 @@ export function createApp() {
 
   app.use("/api", createRoutes());
   app.use("/api", createCommerceRoutes());
+  app.use(createMcpRoute());
   app.use(onError);
   return app;
 }
