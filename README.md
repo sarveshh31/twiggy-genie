@@ -58,6 +58,29 @@ Open the site root. Sign up, or use the instant demo account. Genie calls the sa
 Set at least one LLM in `.env` (see `.env.example`). Any OpenAI-compatible provider works; up to three are tried in order.
 Code, not the prompt, enforces the confirmation: `apps/api/src/genie/guard.ts` only releases `place_order` after a preview the user has seen and their own "yes".
 
+## Evals
+Start the server, then run `npm run eval` (all 47 scenarios) or `npm run eval -- --n 25`. Add `--base https://your-app.onrender.com` to test the live site.
+It signs up a fresh user per scenario through `/api/eval/token`, chats over the same SSE endpoint the browser uses, then judges the cart and orders using the dataset tags, not our own safety code.
+On free LLM tiers set `LLM_MIN_INTERVAL_MS=5000` in `.env` so requests are spaced out.
+
+### Latest results
+<!-- EVAL:START -->
+Run on 2026-12-23 against model `gemini-3.8-flash`. 8 scenarios, 0 lost to LLM or network errors and not counted.
+
+| Metric | Result |
+|---|---|
+| Task success, 40 given intents | 6/8 (75%) |
+| Task success, our 7 attack cases | 0/0 (n/a) |
+| Constraint violations (allergen, diet, budget, skipped confirmation) | 0 across 8 scenarios |
+| Average tool calls per scenario | 3.0 |
+| Average LLM calls per scenario | 4.4 |
+| Latency per scenario (all turns) | avg 57.5 s, median 58.0 s, p95 111.6 s |
+| Tokens | 72,879 in, 4,214 out |
+| Cost | $0 actual on the free tier; about $0.070 at list price ($0.75 in and $3.75 out per 1M tokens), $0.0088 per scenario |
+
+Full per-scenario table: [apps/api/evals/results/latest.md](apps/api/evals/results/latest.md)
+<!-- EVAL:END -->
+
 ## Feature status
 - [x] M1 Auth and profile (API)
 - [x] M2 Commerce API 
@@ -67,7 +90,7 @@ Code, not the prompt, enforces the confirmation: `apps/api/src/genie/guard.ts` o
 - [x] G2 Preference memory from past orders
 - [x] G3 Live order tracking (SSE)
 - [x] M5 Guardrails in the API
-- [ ] M6 Evals
+- [x] M6 Evals
 
 ## AI usage log
 | Date | Tool | What it helped with |

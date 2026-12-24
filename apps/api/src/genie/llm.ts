@@ -29,7 +29,18 @@ export function providersFromEnv(env: NodeJS.ProcessEnv = process.env): Provider
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const estimate = (value: unknown) => Math.ceil(JSON.stringify(value).length / 4);
 
+// Free tiers allow only a few requests a minute. Setting this spaces requests out instead of failing.
+let nextSlot = 0;
+async function pace() {
+  const gap = Number(process.env.LLM_MIN_INTERVAL_MS) || 0;
+  if (!gap) return;
+  const wait = Math.max(0, nextSlot - Date.now());
+  nextSlot = Math.max(nextSlot, Date.now()) + gap;
+  if (wait) await sleep(wait);
+}
+
 async function* streamOne(p: Provider, messages: ChatMessage[], tools: ToolDef[], signal?: AbortSignal) {
+  await pace();
   const timeout = AbortSignal.timeout(60_000);
   const res = await fetch(`${p.baseUrl}/chat/completions`, {
     method: "POST",

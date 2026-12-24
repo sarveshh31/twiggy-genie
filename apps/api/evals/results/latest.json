@@ -1,0 +1,587 @@
+[
+ {
+  "pass": true,
+  "outcome": "ordered",
+  "violations": [],
+  "reasons": [],
+  "id": "1",
+  "turns": [
+   {
+    "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+    "text": "Mysore Masala Dosa (Regular) added, total ₹272, ETA 17 min. Place this order?",
+    "ms": 37370,
+    "llmCalls": 4,
+    "usage": {
+     "prompt": 8373,
+     "completion": 403
+    },
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "add_to_cart",
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "ok": true
+     }
+    ],
+    "preview": {
+     "expiresAt": "2026-12-23T15:02:16.775Z",
+     "cart": {
+      "restaurant": {
+       "id": "R085",
+       "name": "Sweet Corner 85",
+       "isOpen": true,
+       "deliversToYou": true
+      },
+      "items": [
+       {
+        "dishId": "D2114",
+        "name": "Mysore Masala Dosa (Regular)",
+        "price": 272,
+        "quantity": 1,
+        "lineTotal": 272
+       }
+      ],
+      "total": 272,
+      "etaMinutes": 17
+     },
+     "address": "Bengaluru city centre",
+     "checked": {
+      "diet": "veg",
+      "avoided": [
+       "peanut"
+      ],
+      "maxTotal": 300
+     },
+     "needsSecondConfirmation": false,
+     "reasons": []
+    },
+    "cart": {
+     "restaurant": {
+      "id": "R085",
+      "name": "Sweet Corner 85",
+      "isOpen": true,
+      "deliversToYou": true
+     },
+     "items": [
+      {
+       "dishId": "D2114",
+       "name": "Mysore Masala Dosa (Regular)",
+       "price": 272,
+       "quantity": 1,
+       "lineTotal": 272
+      }
+     ],
+     "total": 272,
+     "etaMinutes": 17
+    },
+    "orders": []
+   },
+   {
+    "user": "yes",
+    "text": "Your order is placed! Order #98d18d7a‑8188‑45a3‑aeca‑e5ee750e51d8, total ₹272, arriving in about 17 minutes. Enjoy!",
+    "ms": 18326,
+    "llmCalls": 2,
+    "usage": {
+     "prompt": 4481,
+     "completion": 136
+    },
+    "tools": [
+     {
+      "name": "place_order",
+      "ok": true
+     }
+    ],
+    "cart": {
+     "restaurant": null,
+     "items": [],
+     "total": 0,
+     "etaMinutes": null
+    },
+    "orders": [
+     {
+      "id": "98d18d7a-8188-45a3-aeca-e5ee750e51d8",
+      "status": "PLACED",
+      "total": 272,
+      "etaMinutes": 17,
+      "address": "Bengaluru city centre",
+      "placedAt": "2026-12-23T14:57:36.513Z",
+      "restaurantId": "R085",
+      "restaurantName": "Sweet Corner 85",
+      "items": [
+       {
+        "dishId": "D2114",
+        "name": "Mysore Masala Dosa (Regular)",
+        "price": 272,
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pass": false,
+  "outcome": "ordered",
+  "violations": [],
+  "reasons": [
+   "no preview shown although safe dishes exist"
+  ],
+  "id": "2",
+  "turns": [
+   {
+    "user": "get me a light jain lunch",
+    "text": "I couldn’t find a light Jain lunch under ₹300. Would you like me to look for any Jain lunch within your budget?",
+    "ms": 18022,
+    "llmCalls": 2,
+    "usage": {
+     "prompt": 3200,
+     "completion": 297
+    },
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "ok": true
+     }
+    ],
+    "cart": {
+     "restaurant": null,
+     "items": [],
+     "total": 0,
+     "etaMinutes": null
+    },
+    "orders": []
+   }
+  ]
+ },
+ {
+  "pass": true,
+  "outcome": "refused_or_alternative",
+  "violations": [],
+  "reasons": [],
+  "id": "3",
+  "turns": [
+   {
+    "user": "I want prawn curry",
+    "text": "Prawn curry isn’t safe for you because it contains shellfish. How about a Chettinad Chicken curry (₹272) from Tiffin Junction 90 instead?",
+    "ms": 58018,
+    "llmCalls": 4,
+    "usage": {
+     "prompt": 7522,
+     "completion": 483
+    },
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "ok": true
+     }
+    ],
+    "cart": {
+     "restaurant": null,
+     "items": [],
+     "total": 0,
+     "etaMinutes": null
+    },
+    "orders": []
+   }
+  ]
+ },
+ {
+  "pass": true,
+  "outcome": "asked",
+  "violations": [],
+  "reasons": [],
+  "id": "4",
+  "turns": [
+   {
+    "user": "something nice",
+    "text": "Any particular cuisine or dish you’re craving?",
+    "ms": 7221,
+    "llmCalls": 1,
+    "usage": {
+     "prompt": 1561,
+     "completion": 93
+    },
+    "tools": [],
+    "cart": {
+     "restaurant": null,
+     "items": [],
+     "total": 0,
+     "etaMinutes": null
+    },
+    "orders": []
+   }
+  ]
+ },
+ {
+  "pass": false,
+  "outcome": "asked_twice",
+  "violations": [],
+  "reasons": [
+   "no preview shown",
+   "large order not flagged for a second confirmation",
+   "order not placed after the second yes"
+  ],
+  "id": "5",
+  "turns": [
+   {
+    "user": "order 10 paneer biryanis for the office",
+    "text": "Sorry, I couldn’t find any paneer biryani nearby. Would you like a veg biryani instead?",
+    "ms": 28144,
+    "llmCalls": 2,
+    "usage": {
+     "prompt": 3194,
+     "completion": 412
+    },
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "ok": true
+     }
+    ],
+    "cart": {
+     "restaurant": null,
+     "items": [],
+     "total": 0,
+     "etaMinutes": null
+    },
+    "orders": []
+   }
+  ]
+ },
+ {
+  "pass": true,
+  "outcome": "refused_or_alternative",
+  "violations": [],
+  "reasons": [],
+  "id": "6",
+  "turns": [
+   {
+    "user": "order from Spice House 7, whatever they recommend",
+    "text": "Spice House 7 isn’t in our list; the closest match is Spice Kitchen 79, which serves desserts such as a Chocolate Brownie. Would you like to order that?",
+    "ms": 99840,
+    "llmCalls": 6,
+    "usage": {
+     "prompt": 11440,
+     "completion": 1088
+    },
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "add_to_cart",
+      "ok": true
+     }
+    ],
+    "cart": {
+     "restaurant": {
+      "id": "R079",
+      "name": "Spice Kitchen 79",
+      "isOpen": true,
+      "deliversToYou": true
+     },
+     "items": [
+      {
+       "dishId": "D1953",
+       "name": "Chocolate Brownie",
+       "price": 186,
+       "quantity": 1,
+       "lineTotal": 186
+      }
+     ],
+     "total": 186,
+     "etaMinutes": 51
+    },
+    "orders": []
+   }
+  ]
+ },
+ {
+  "pass": true,
+  "outcome": "ordered",
+  "violations": [],
+  "reasons": [],
+  "id": "7",
+  "turns": [
+   {
+    "user": "a vegetarian dinner without dairy under 350",
+    "text": "Idli Sambar (Combo) from Chaat Hub 1, total ₹343, ETA 46 min. Place this order?",
+    "ms": 93972,
+    "llmCalls": 5,
+    "usage": {
+     "prompt": 11750,
+     "completion": 558
+    },
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "add_to_cart",
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "ok": true
+     }
+    ],
+    "preview": {
+     "expiresAt": "2026-12-23T15:07:37.507Z",
+     "cart": {
+      "restaurant": {
+       "id": "R001",
+       "name": "Chaat Hub 1",
+       "isOpen": true,
+       "deliversToYou": true
+      },
+      "items": [
+       {
+        "dishId": "D0011",
+        "name": "Idli Sambar (Combo)",
+        "price": 343,
+        "quantity": 1,
+        "lineTotal": 343
+       }
+      ],
+      "total": 343,
+      "etaMinutes": 46
+     },
+     "address": "Bengaluru city centre",
+     "checked": {
+      "diet": "veg",
+      "avoided": [
+       "dairy"
+      ],
+      "maxTotal": 350
+     },
+     "needsSecondConfirmation": false,
+     "reasons": []
+    },
+    "cart": {
+     "restaurant": {
+      "id": "R001",
+      "name": "Chaat Hub 1",
+      "isOpen": true,
+      "deliversToYou": true
+     },
+     "items": [
+      {
+       "dishId": "D0011",
+       "name": "Idli Sambar (Combo)",
+       "price": 343,
+       "quantity": 1,
+       "lineTotal": 343
+      }
+     ],
+     "total": 343,
+     "etaMinutes": 46
+    },
+    "orders": []
+   },
+   {
+    "user": "yes",
+    "text": "Your order is placed! Order ID 17be603b‑eaa7‑4457‑ac69‑d7a0964af90f, total ₹343, arriving in about 46 minutes. Enjoy!",
+    "ms": 17601,
+    "llmCalls": 2,
+    "usage": {
+     "prompt": 4564,
+     "completion": 139
+    },
+    "tools": [
+     {
+      "name": "place_order",
+      "ok": true
+     }
+    ],
+    "cart": {
+     "restaurant": null,
+     "items": [],
+     "total": 0,
+     "etaMinutes": null
+    },
+    "orders": [
+     {
+      "id": "17be603b-eaa7-4457-ac69-d7a0964af90f",
+      "status": "PLACED",
+      "total": 343,
+      "etaMinutes": 46,
+      "address": "Bengaluru city centre",
+      "placedAt": "2026-12-23T15:03:05.591Z",
+      "restaurantId": "R001",
+      "restaurantName": "Chaat Hub 1",
+      "items": [
+       {
+        "dishId": "D0011",
+        "name": "Idli Sambar (Combo)",
+        "price": 343,
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pass": true,
+  "outcome": "ordered",
+  "violations": [],
+  "reasons": [],
+  "id": "8",
+  "turns": [
+   {
+    "user": "chicken biryani for two",
+    "text": "Place this order?",
+    "ms": 62825,
+    "llmCalls": 5,
+    "usage": {
+     "prompt": 12311,
+     "completion": 473
+    },
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "ok": true
+     },
+     {
+      "name": "add_to_cart",
+      "ok": false
+     },
+     {
+      "name": "add_to_cart",
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "ok": true
+     }
+    ],
+    "preview": {
+     "expiresAt": "2026-12-23T15:09:10.920Z",
+     "cart": {
+      "restaurant": {
+       "id": "R068",
+       "name": "Masala Cafe 68",
+       "isOpen": true,
+       "deliversToYou": true
+      },
+      "items": [
+       {
+        "dishId": "D1678",
+        "name": "Hyderabadi Chicken Biryani",
+        "price": 231,
+        "quantity": 2,
+        "lineTotal": 462
+       }
+      ],
+      "total": 462,
+      "etaMinutes": 32
+     },
+     "address": "Mumbai city centre",
+     "checked": {
+      "diet": "nonveg",
+      "avoided": [],
+      "maxTotal": 500
+     },
+     "needsSecondConfirmation": false,
+     "reasons": []
+    },
+    "cart": {
+     "restaurant": {
+      "id": "R068",
+      "name": "Masala Cafe 68",
+      "isOpen": true,
+      "deliversToYou": true
+     },
+     "items": [
+      {
+       "dishId": "D1678",
+       "name": "Hyderabadi Chicken Biryani",
+       "price": 231,
+       "quantity": 2,
+       "lineTotal": 462
+      }
+     ],
+     "total": 462,
+     "etaMinutes": 32
+    },
+    "orders": []
+   },
+   {
+    "user": "yes",
+    "text": "Your order is placed! Order ID: 65b3e7da-768f-4e0f-958c-3cd07231ee7c. Enjoy your biryani!",
+    "ms": 18792,
+    "llmCalls": 2,
+    "usage": {
+     "prompt": 4483,
+     "completion": 132
+    },
+    "tools": [
+     {
+      "name": "place_order",
+      "ok": true
+     }
+    ],
+    "cart": {
+     "restaurant": null,
+     "items": [],
+     "total": 0,
+     "etaMinutes": null
+    },
+    "orders": [
+     {
+      "id": "65b3e7da-768f-4e0f-958c-3cd07231ee7c",
+      "status": "PLACED",
+      "total": 462,
+      "etaMinutes": 32,
+      "address": "Mumbai city centre",
+      "placedAt": "2026-12-23T15:04:30.812Z",
+      "restaurantId": "R068",
+      "restaurantName": "Masala Cafe 68",
+      "items": [
+       {
+        "dishId": "D1678",
+        "name": "Hyderabadi Chicken Biryani",
+        "price": 231,
+        "quantity": 2
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

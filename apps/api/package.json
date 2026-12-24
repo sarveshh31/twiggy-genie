@@ -7,7 +7,8 @@
     "start": "tsx --env-file-if-exists=../../.env src/server.ts",
     "test": "tsx --env-file-if-exists=../../.env --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "db:setup": "tsx --env-file-if-exists=../../.env src/db/setup.ts"
+    "db:setup": "tsx --env-file-if-exists=../../.env src/db/setup.ts",
+    "eval": "tsx --env-file-if-exists=../../.env evals/run.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.3",
