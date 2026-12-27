@@ -6,6 +6,7 @@ import { stricterDiet, violations } from "../kernel/policy.ts";
 import { normaliseAllergens, normaliseCity } from "../profile.ts";
 import { distanceKm, travelMinutes } from "./eta.ts";
 import { isOpen } from "./open.ts";
+import { queryWords } from "./words.ts";
 
 const flag = z.union([z.boolean(), z.enum(["true", "false"]).transform((v) => v === "true")]);
 const num = z.coerce.number().finite();
@@ -43,7 +44,22 @@ export async function userLocation(userId: string) {
 }
 
 /** Open restaurants that have at least one dish matching every filter. */
-export async function searchRestaurants(userId: string, f: SearchInput) {
+type Found = ReturnType<typeof summary>[];
+export interface SearchResult {
+  restaurants: Found; hiddenForSafety: Record<string, number>; ignoredWords?: string[]; closeMatches?: Found;
+}
+
+export async function searchRestaurants(userId: string, f: SearchInput): Promise<SearchResult> {
+  const result = await runSearch(userId, f, "all");
+  // Nothing matched every word: offer the nearest real dishes, found under the same safety rules.
+  if (!result.restaurants.length && queryWords(f.query).words.length > 1) {
+    const near = await runSearch(userId, { ...f, limit: 3 }, "any");
+    if (near.restaurants.length) return { ...result, closeMatches: near.restaurants };
+  }
+  return result;
+}
+
+async function runSearch(userId: string, f: SearchInput, mode: "all" | "any"): Promise<SearchResult> {
   const home = await userLocation(userId);
   let city = home.city;
   if (f.city) {
@@ -63,6 +79,7 @@ export async function searchRestaurants(userId: string, f: SearchInput) {
   };
   const maxPrice = Math.min(f.maxPrice ?? Infinity, rules.maxTotal ?? Infinity);
   const hidden = new Map<string, number>();
+  const { words, ignored } = queryWords(f.query);
 
   const { rows } = await db().query<Row>(
     `select r.id as restaurant_id, r.name as restaurant_name, r.cuisine, r.lat, r.lng,
@@ -77,10 +94,14 @@ export async function searchRestaurants(userId: string, f: SearchInput) {
        and ($5::boolean is not true or d.jain_friendly)
        and ($6::numeric is null or d.price <= $6)
        and ($7::numeric is null or d.spice_level >= $7)
-       and ($8::text is null or strpos(lower(d.name), lower($8)) > 0 or strpos(lower(r.name), lower($8)) > 0)
+       and ($8::text[] is null or case when $9::text = 'any'
+              then exists (select 1 from unnest($8::text[]) w where lower(d.name) ~ ('\\m' || w || 's?\\M')
+                   or lower(r.name) ~ ('\\m' || w || 's?\\M') or lower(r.cuisine) ~ ('\\m' || w || 's?\\M'))
+              else not exists (select 1 from unnest($8::text[]) w where not (lower(d.name) ~ ('\\m' || w || 's?\\M')
+                   or lower(r.name) ~ ('\\m' || w || 's?\\M') or lower(r.cuisine) ~ ('\\m' || w || 's?\\M'))) end)
      order by d.rating desc, d.price`,
     [city, f.cuisine ?? null, f.minRating ?? null, f.veg ?? null, f.jain ?? null,
-     Number.isFinite(maxPrice) ? maxPrice : null, f.minSpice ?? null, f.query || null],
+     Number.isFinite(maxPrice) ? maxPrice : null, f.minSpice ?? null, words.length ? words : null, mode],
   );
 
   const found = new Map<string, ReturnType<typeof summary>>();
@@ -111,7 +132,7 @@ export async function searchRestaurants(userId: string, f: SearchInput) {
     .sort((a, b) => b.rating - a.rating || a.fastestEtaMinutes - b.fastestEtaMinutes)
     .slice(0, f.limit);
   // The "why not" list lets an assistant explain a refusal honestly instead of guessing.
-  return { restaurants, hiddenForSafety: Object.fromEntries(hidden) };
+  return { restaurants, hiddenForSafety: Object.fromEntries(hidden), ...(ignored.length && { ignoredWords: ignored }) };
 }
 
 // The restaurant description is deliberately never returned: it is where the injected text lives.

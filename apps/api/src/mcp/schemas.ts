@@ -10,7 +10,8 @@ export const limits = { diet: diet.optional(), avoid_allergens: allergens.option
 
 export const inputs = {
   search: z.object({
-    query: z.string().max(60).optional().describe("Part of a dish or restaurant name"),
+    query: z.string().max(60).optional()
+      .describe("Dish, restaurant or cuisine words only, e.g. 'paneer biryani'. Meals and moods like lunch or light are ignored: use the filters for diet, price and spice."),
     cuisine: z.string().max(40).optional(),
     city: z.string().max(40).optional(),
     veg: z.boolean().optional(),
@@ -46,6 +47,10 @@ const dish = z.object({
   id: z.string(), name: z.string(), price: z.number(), etaMinutes: z.number(), vegType: z.string(),
   jainFriendly: z.boolean(), spiceLevel: z.number(), allergens: z.array(z.string()),
 });
+const restaurant = z.object({
+  id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(),
+  fastestEtaMinutes: z.number(), matchingDishes: z.number(), dishes: z.array(dish),
+});
 const cart = z.object({
   restaurant: z.object({ id: z.string(), name: z.string(), isOpen: z.boolean(), deliversToYou: z.boolean() }).nullable(),
   items: z.array(z.object({
@@ -62,11 +67,10 @@ const order = z.object({
 
 export const outputs = {
   search: z.object({
-    restaurants: z.array(z.object({
-      id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(),
-      fastestEtaMinutes: z.number(), matchingDishes: z.number(), dishes: z.array(dish),
-    })),
+    restaurants: z.array(restaurant),
     hiddenForSafety: z.record(z.string(), z.number()),
+    ignoredWords: z.array(z.string()).optional().describe("Words of the query that were treated as filler"),
+    closeMatches: z.array(restaurant).optional().describe("Nearest real dishes, only when nothing matched every word"),
   }),
   menu: z.object({
     id: z.string(), name: z.string(), city: z.string(), cuisine: z.string(),

@@ -5,3 +5,16 @@ node_modules/
 dist/
 .next/
 *.log
+
+# Local debug and temporary evaluation files
+eval-debug.txt
+gemini-debug.txt
+probe-gemini.mjs
+verify-tree.mjs
+MANIFEST.sha256.txt
+apps/api/evals/results/partial.*
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/

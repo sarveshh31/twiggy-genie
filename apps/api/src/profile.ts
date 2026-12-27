@@ -17,19 +17,29 @@ export function normaliseCity(input: string): City | undefined {
   return CITY_ALIASES[key] ?? (Object.keys(CITY_CENTRES) as City[]).find((c) => c.toLowerCase() === key);
 }
 
-const ALLERGEN_ALIASES: Record<string, string> = {
-  peanuts: "peanut", groundnut: "peanut", groundnuts: "peanut",
-  "tree nut": "tree_nut", "tree nuts": "tree_nut", tree_nuts: "tree_nut", nuts: "tree_nut",
-  milk: "dairy", lactose: "dairy", wheat: "gluten", soya: "soy", eggs: "egg", prawn: "shellfish", prawns: "shellfish",
+// Spellings are compared with every space, dash and underscore removed, so "Tree-nut", "tree nuts"
+// and "tree_nut" are the same word. An allergen we do not recognise is kept as written and matched by dish name.
+const CANONICAL: Record<string, string[]> = {
+  peanut: ["peanut", "peanuts", "groundnut", "groundnuts"],
+  tree_nut: ["treenut", "treenuts", "cashew", "cashews", "almond", "almonds", "walnut", "walnuts", "pistachio", "pistachios"],
+  dairy: ["dairy", "milk", "lactose", "milkproducts", "dairyproducts"],
+  gluten: ["gluten", "wheat"],
+  soy: ["soy", "soya", "soybean", "soybeans"],
+  egg: ["egg", "eggs"],
+  shellfish: ["shellfish", "shellfishes", "prawn", "prawns", "shrimp", "shrimps", "crab", "lobster", "crustacean", "crustaceans"],
+  fish: ["fish", "fishes"],
 };
+const BY_SPELLING = new Map(Object.entries(CANONICAL).flatMap(([canon, words]) => words.map((w) => [w, canon] as const)));
 
-// "nuts" is ambiguous, so it blocks both kinds: when unsure, be safe.
+// "nuts" is ambiguous, so it blocks both kinds: when unsure, be safe. "seafood" means fish and shellfish.
 export function normaliseAllergens(list: string[]): string[] {
   const out = list.flatMap((raw) => {
-    const key = raw.trim().toLowerCase();
+    const cleaned = raw.trim().toLowerCase().replace(/\b(allergy|allergies|allergic|free)\b/g, "").trim();
+    const key = cleaned.replace(/[^a-z0-9]/g, "");
+    if (!key) return [];
     if (key === "nut" || key === "nuts") return ["tree_nut", "peanut"];
     if (key === "seafood") return ["shellfish", "fish"];
-    return key ? [ALLERGEN_ALIASES[key] ?? key] : [];
+    return [BY_SPELLING.get(key) ?? cleaned.replace(/\s+/g, " ")];
   });
   return [...new Set(out)];
 }

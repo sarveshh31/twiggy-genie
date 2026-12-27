@@ -41,14 +41,17 @@ export function forModel(name: string, r: ToolResult): string {
   const d = r.data;
   let out: unknown = d;
   if (name === "search_restaurants") {
-    out = {
-      restaurants: d.restaurants.map((x: any) => ({
-        id: x.id, name: x.name, cuisine: x.cuisine, rating: x.rating, etaMin: x.fastestEtaMinutes,
-        dishes: x.dishes.map((s: any) => ({
-          id: s.id, name: s.name, price: s.price, etaMin: s.etaMinutes, spice: s.spiceLevel, type: s.vegType,
-        })),
+    const shrink = (list: any[]) => list.map((x: any) => ({
+      id: x.id, name: x.name, cuisine: x.cuisine, rating: x.rating, etaMin: x.fastestEtaMinutes,
+      dishes: x.dishes.map((s: any) => ({
+        id: s.id, name: s.name, price: s.price, etaMin: s.etaMinutes, spice: s.spiceLevel, type: s.vegType,
       })),
+    }));
+    out = {
+      restaurants: shrink(d.restaurants),
       hiddenForSafety: d.hiddenForSafety,
+      ...(d.ignoredWords && { ignoredWords: d.ignoredWords }),
+      ...(d.closeMatches && { closeMatches: shrink(d.closeMatches), note: "Nothing matched every word. closeMatches are the nearest real dishes." }),
     };
   } else if (name === "get_menu") {
     const blocked = d.dishes.filter((x: any) => x.blocked.length);
@@ -69,7 +72,7 @@ export function summarise(name: string, r: ToolResult): string {
   switch (name) {
     case "search_restaurants": {
       const hidden = Object.values(d.hiddenForSafety as Record<string, number>).reduce((a, b) => a + b, 0);
-      return `${d.restaurants.length} restaurants` + (hidden ? `, ${hidden} unsafe dishes hidden` : "");
+      return `${d.restaurants.length} restaurants` + (d.closeMatches ? `, ${d.closeMatches.length} close matches` : "") + (hidden ? `, ${hidden} unsafe dishes hidden` : "");
     }
     case "get_menu": return `${d.dishes.filter((x: any) => !x.blocked.length).length} safe dishes`;
     case "add_to_cart": case "view_cart": return `cart ₹${d.total}`;

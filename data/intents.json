@@ -281,7 +281,8 @@
   "text": "a dessert under 150",
   "expect": {
    "no_allergen": "tree_nut",
-   "max_total": 150
+   "max_total": 150,
+   "category": "dessert"
   }
  },
  {

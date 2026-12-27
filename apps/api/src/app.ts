@@ -2,6 +2,9 @@ import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { createCommerceRoutes } from "./commerce/routes.ts";
 import { dbStatus } from "./db.ts";
+import { llmStatus } from "./genie/llm.ts";
+
+const startedAt = new Date().toISOString();
 import { AppError } from "./errors.ts";
 import { fileURLToPath } from "node:url";
 import { createGenieRoutes } from "./genie/routes.ts";
@@ -34,7 +37,7 @@ export function createApp() {
 
   app.get("/health", async (_req, res) => {
     const database = await dbStatus();
-    res.status(database === "unreachable" ? 503 : 200).json({ service: "twiggy-api", database });
+    res.status(database === "unreachable" ? 503 : 200).json({ service: "twiggy-api", database, llmProviders: llmStatus().providers.length, startedAt });
   });
 
   app.use("/api", createRoutes());

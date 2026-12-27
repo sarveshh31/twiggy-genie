@@ -36,11 +36,28 @@ export function dishProblems(profile: { diet: Diet; allergens: string[] }, dishI
 }
 
 /** Is there any open dish in this city that satisfies the constraints? Decides if "nothing found" is honest. */
-export function feasible(profile: { diet: Diet; allergens: string[]; city: string }, maxTotal?: number): boolean {
+export function feasible(
+  profile: { diet: Diet; allergens: string[]; city: string },
+  maxTotal?: number,
+  category?: string,
+): boolean {
   for (const d of dishes.values()) {
     const r = restaurants.get(d.restaurant_id);
-    if (r && r.is_open && r.city === profile.city && dietOk(profile.diet, d) &&
-        !profile.allergens.some((a) => allergenHit(a, d)) && (!maxTotal || d.price <= maxTotal)) return true;
+
+    const categoryOk = !category ||
+      (category === "dessert" &&
+        /gulab|rasmalai|brownie|cake|kheer|ice cream|halwa|jalebi|sweet/i.test(d.name));
+
+    if (
+      r &&
+      r.is_open &&
+      r.city === profile.city &&
+      dietOk(profile.diet, d) &&
+      !profile.allergens.some((a) => allergenHit(a, d)) &&
+      (!maxTotal || d.price <= maxTotal) &&
+      categoryOk
+    ) return true;
   }
+
   return false;
 }

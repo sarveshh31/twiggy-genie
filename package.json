@@ -14,6 +14,8 @@
     "typecheck": "npm run typecheck -w apps/api",
     "db:setup": "npm run db:setup -w apps/api",
     "start": "npm start -w apps/api",
-    "eval": "npm run eval -w apps/api --"
+    "eval": "npm run eval -w apps/api --",
+    "perf": "npm run perf -w apps/api",
+    "sigcheck": "npm run sigcheck -w apps/api --"
   }
 }

@@ -3,7 +3,8 @@ import { readCart } from "../commerce/cart.ts";
 import { userLocation } from "../commerce/catalog.ts";
 import { effectiveRules } from "../kernel/constraints.ts";
 import { type GenieState, gatePlaceOrder } from "./guard.ts";
-import { type ChatMessage, type Provider, streamChat, type ToolCall, type Usage } from "./llm.ts";
+import { repairHistory } from "./history.ts";
+import { type ChatMessage, type LlmFailure, type Provider, streamChat, type ToolCall, type Usage } from "./llm.ts";
 import { buildSystemPrompt, orderMemory } from "./prompt.ts";
 import { loadConversation, saveConversation } from "./store.ts";
 import { connectTools, forModel, summarise } from "./tools.ts";
@@ -16,11 +17,11 @@ export type GenieEvent =
   | { type: "cart"; cart: unknown }
   | { type: "preview"; preview: unknown }
   | { type: "order"; order: unknown }
-  | { type: "done"; usage: Usage; ms: number }
+  | { type: "done"; usage: Usage; ms: number; providers: string[]; llmCalls: number; failures: { provider: string; status?: number }[] }
   | { type: "error"; message: string };
 
 export interface TurnResult {
-  text: string; usage: Usage; ms: number; llmCalls: number;
+  text: string; usage: Usage; ms: number; llmCalls: number; providers: string[]; failures: { provider: string; status?: number }[];
   toolCalls: { name: string; args: any; ok: boolean; blocked?: boolean }[];
 }
 
@@ -35,6 +36,16 @@ function trim(messages: ChatMessage[], turnStart: number): ChatMessage[] {
   const offset = messages.length - kept.length;
   return kept.map((m, i) =>
     m.role === "tool" && offset + i < turnStart && m.content.length > 400 ? { ...m, content: m.content.slice(0, 400) } : m);
+}
+
+/** A tool that throws (unknown name, dropped connection) becomes an ordinary error the model can read. */
+async function callSafely(tools: Awaited<ReturnType<typeof connectTools>>, name: string, args: Record<string, unknown>) {
+  try {
+    return await tools.call(name, args);
+  } catch (err) {
+    console.error(`Tool ${name} failed:`, (err as Error).message);
+    return { ok: false, data: null, text: `TOOL_ERROR: ${name} could not be run. Use one of the available tools.`, ms: 0 };
+  }
 }
 
 async function context(userId: string) {
@@ -60,11 +71,11 @@ export async function runTurn(o: {
   const state: GenieState = conv.state;
   state.turn += 1;
 
-  const history = conv.messages;
+  const history = repairHistory(conv.messages);
   const turnStart = history.length;
   history.push({ role: "user", content: o.text });
 
-  const result: TurnResult = { text: "", usage: { prompt: 0, completion: 0 }, ms: 0, llmCalls: 0, toolCalls: [] };
+  const result: TurnResult = { text: "", usage: { prompt: 0, completion: 0 }, ms: 0, llmCalls: 0, providers: [], failures: [], toolCalls: [] };
   const tools = await connectTools(o.mcpUrl, o.token);
   try {
     const system: ChatMessage = { role: "system", content: buildSystemPrompt(await context(o.userId)) };
@@ -75,10 +86,12 @@ export async function runTurn(o: {
       result.llmCalls += 1;
       for await (const ev of streamChat({
         messages: [system, ...trim(history, turnStart)], tools: tools.defs, providers: o.providers, signal: o.signal,
+        onFailure: (f: LlmFailure) => result.failures.push({ provider: f.provider, status: f.status }),
       })) {
         if (ev.type === "text") { text += ev.delta; o.emit({ type: "text", delta: ev.delta }); }
         else {
           calls = ev.toolCalls;
+          if (!result.providers.includes(ev.provider)) result.providers.push(ev.provider);
           result.usage.prompt += ev.usage.prompt;
           result.usage.completion += ev.usage.completion;
         }
@@ -104,7 +117,7 @@ export async function runTurn(o: {
           if (!gate.allow) {
             ok = false; blocked = true; content = gate.message; summary = "waiting for your yes";
           } else {
-            const r = await tools.call(name, gate.args);
+            const r = await callSafely(tools, name, gate.args);
             ({ ok, ms } = r);
             content = forModel(name, r); summary = summarise(name, r);
             if (ok) {
@@ -114,7 +127,7 @@ export async function runTurn(o: {
             }
           }
         } else {
-          const r = await tools.call(name, args);
+          const r = await callSafely(tools, name, args);
           ({ ok, ms } = r);
           content = forModel(name, r); summary = summarise(name, r);
           if (ok && name === "add_to_cart") { state.pending = null; o.emit({ type: "cart", cart: r.data }); }
@@ -137,9 +150,9 @@ export async function runTurn(o: {
     }
   } finally {
     await tools.close().catch(() => {});
-    await saveConversation(o.userId, conv.id, trim(history, turnStart), state);
+    await saveConversation(o.userId, conv.id, repairHistory(trim(history, turnStart)), state);
   }
   result.ms = Date.now() - started;
-  o.emit({ type: "done", usage: result.usage, ms: result.ms });
+  o.emit({ type: "done", usage: result.usage, ms: result.ms, providers: result.providers, llmCalls: result.llmCalls, failures: result.failures });
   return result;
 }
