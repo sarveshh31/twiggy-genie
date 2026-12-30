@@ -30,6 +30,7 @@ Built solo for **India AI Open 2026 by AccioJob**, Round 2, AI Engineer track (B
 14. [Project structure](#project-structure)
 15. [Known limitations](#known-limitations)
 16. [AI usage](#ai-usage)
+17. [Data](#data)
 
 ## What it does
 
@@ -41,33 +42,40 @@ A user can say: *"order something spicy under ₹300 that arrives in 30 minutes,
 | **Commerce API** | Search with filters (cuisine, veg, Jain, price, rating, spice, delivery ETA), menus, carts, orders, an order-status simulator (PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED), cancellation, closed restaurants refused. |
 | **MCP server** | Streamable HTTP at `/mcp`, bearer auth, eight tools with typed input and output schemas. |
 | **Genie web app** | Streaming chat, visible tool-call trace, live order slip (cart), preview card with countdown, live order tracking over SSE, memory of recent orders, English and Hinglish. |
-| **Trust Kernel** | Diet and allergen rules, limits that can only tighten, single-use confirmation ids bound to the exact cart, a second confirmation for large orders. |
+| **Trust Kernel** | Diet and allergen rules, limits that can only tighten, single-use confirmation IDs bound to the exact cart, a second confirmation for large orders. |
 | **Evaluation** | A 47-scenario eval harness with a judge that is independent of the safety code, plus 50 automated tests. |
 
 The dataset (in [`data/`](data/)) has 120 restaurants and 3,000 dishes across Bengaluru, Mumbai, Delhi, Hyderabad, Pune and Chennai, 9 restaurants are closed, plus 40 sample user intents. Some restaurant descriptions contain prompt-injection text on purpose.
 
 ## Architecture
 
-```
- Claude / Cursor / MCP Inspector ──┐
-                                   ├──► /mcp  (Streamable HTTP, bearer token)
- Genie web chat ──► Genie agent ───┘          8 tools, a fresh server per request,
-        ▲            (calls /mcp like           locked to the authenticated user
-        │ SSE         any other client)                    │
- Browser (apps/web)                                        ▼
-                                              Trust Kernel (src/kernel)
- Express API (src/*)                           policy.ts       diet + allergen rules (pure functions)
-  /api/auth  /api/restaurants  /api/cart       constraints.ts  stated limits that only tighten
-  /api/orders  /api/genie  /health /ping       confirm.ts      preview, confirmation id, place order
-                                                           │
-                                                           ▼
-                                              PostgreSQL (Neon): users, profiles, restaurants, dishes,
-                                              carts, orders, confirmations, conversations, ...
+```mermaid
+flowchart TB
+    subgraph Clients["Client Layer"]
+        A["Claude / Cursor / MCP Inspector"]
+        B["Genie Web Chat"]
+    end
+
+    subgraph Backend["Express Backend"]
+        C["MCP Server<br/>Streamable HTTP + Bearer Auth"]
+        D["Genie Agent<br/>LLM + Tool Calling"]
+        E["REST Commerce API"]
+        F["Trust Kernel<br/>Policy · Constraints · Confirmation"]
+    end
+
+    G[("PostgreSQL<br/>Neon Database")]
+
+    A -->|Bearer Token| C
+    B --> D
+    D -->|MCP Tool Calls| C
+    C --> E
+    E --> F
+    F --> G
 ```
 
 - **One service.** A single Express app serves the REST API, the MCP endpoint and the static web app (`apps/web`, no build step).
 - **Genie uses the same MCP tools.** The agent connects to the app's own `/mcp` with the user's bearer token, so the web chat and an outside assistant take the same path through authentication, validation and the Trust Kernel.
-- **Stateless MCP.** Each request builds a fresh MCP server bound to one user id. There are no MCP sessions to lose when the host restarts.
+- **Stateless MCP.** Each request builds a fresh MCP server bound to one user ID. There are no MCP sessions to lose when the host restarts.
 - **No agent framework.** Genie is a small loop over any OpenAI-compatible chat-completions API.
 
 More detail and the reasoning behind each decision: [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -138,8 +146,8 @@ Copy `.env.example` to `.env`. `.env` is ignored by Git. **Never commit it or pa
 
 ## The MCP server
 
-- **Endpoint:** `/mcp`, MCP Streamable HTTP. Stateless: no session ids.
-- **Authentication:** `Authorization: Bearer <token>` on every request. Without a valid token the server answers 401. Tokens are stored hashed. No tool accepts a user id; the user comes from the token.
+- **Endpoint:** `/mcp`, MCP Streamable HTTP. Stateless: no session IDs.
+- **Authentication:** `Authorization: Bearer <token>` on every request. Without a valid token the server answers 401. Tokens are stored hashed. No tool accepts a user ID; the user comes from the token.
 - **Clients:** exercised in the automated tests with the official TypeScript MCP client, in both the 2025-era and the negotiated protocol modes, and with MCP Inspector by the author.
 - **Errors:** an expected failure (unsafe dish, closed restaurant, bad confirmation, over a limit) is returned as a tool result with `isError: true` and a readable code such as `UNSAFE_DISH`. Unexpected errors return a generic message and are logged, not leaked.
 
@@ -153,10 +161,37 @@ All parameters use snake_case. Every tool returns structured content that matche
 | `get_menu` | `restaurant_id` | Full menu. Each dish has a `blocked` list that explains why this user cannot order it. |
 | `add_to_cart` | `dish_id`, `quantity`, `mode` (`add` or `set`), `replace_cart`, `diet`, `avoid_allergens`, `max_total` | Adds a dish, sets an exact quantity, or removes it (`set` with 0). One restaurant per cart. |
 | `view_cart` | none | Current cart, total and delivery estimate. |
-| `preview_order` | `diet`, `avoid_allergens`, `max_total` | Re-checks the whole cart and returns a **confirmation id**, its expiry, and whether a second confirmation is needed. |
-| `place_order` | `confirmation_id`, `confirm_total` | Places the order. Fails without a valid, unexpired, unused confirmation id. |
-| `track_order` | `order_id` (optional) | Status of an order; the latest one if no id is given. |
+| `preview_order` | `diet`, `avoid_allergens`, `max_total` | Re-checks the whole cart and returns a **confirmation ID**, its expiry, and whether a second confirmation is needed. |
+| `place_order` | `confirmation_id`, `confirm_total` | Places the order. Fails without a valid, unexpired, unused confirmation ID. |
+| `track_order` | `order_id` (optional) | Status of an order; the latest one if no ID is given. |
 | `cancel_order` | `order_id` | Cancels an order that has not started cooking. |
+
+### Food-ordering workflow
+
+A typical order moves through discovery, cart creation, safety validation and explicit confirmation before placement.
+
+```mermaid
+flowchart TD
+    A(["User submits food request"]) --> B["Search restaurants"]
+    B --> C["Browse menu"]
+    C --> D["Add dishes to cart"]
+    D --> E["Review cart"]
+    E --> F["Preview order"]
+    F --> G{"Safety checks passed?"}
+
+    G -->|No| H["Reject unsafe order<br/>Explain the reason"]
+    H --> C
+
+    G -->|Yes| I["Generate confirmation ID"]
+    I --> J["Show order summary"]
+    J --> K{"Explicit user confirmation?"}
+
+    K -->|No| L(["Order not placed"])
+    K -->|Yes| M["Validate confirmation"]
+    M --> N["Place order"]
+    N --> O["Track order"]
+    O --> P(["Order delivered"])
+```
 
 Typical flow: `search_restaurants`, `add_to_cart`, `preview_order`, show the preview to the user, wait for a yes, `place_order`.
 
@@ -204,16 +239,49 @@ Limits stated during an order (`diet`, `avoid_allergens`, `max_total`, for examp
 
 ### Confirmation and placement
 
-1. `preview_order` re-validates the entire cart (open restaurant, deliverable city, diet, allergens, limit) and builds a **fingerprint**: a SHA-256 hash of the restaurant id, each item's dish id, quantity and unit price, the delivery address, and the active rules (diet, allergens, limit).
-2. It returns a random **confirmation id**. Only the SHA-256 hash of the id is stored, together with the user id, the fingerprint and an expiry **five minutes** ahead. A new preview deletes any earlier unused confirmation for that user.
-3. `place_order` runs in one database transaction that holds a lock on the user's cart. It refuses if the id is unknown, belongs to another user, is expired or was already used. It then recomputes the fingerprint and refuses if the cart, prices, address or rules changed since the preview.
-4. On success it marks the confirmation used, creates the order and its item snapshot, empties the cart and resets the temporary limits, all in the same transaction. Two simultaneous `place_order` calls with one id result in exactly one order (covered by a test).
+1. `preview_order` re-validates the entire cart (open restaurant, deliverable city, diet, allergens, limit) and builds a **fingerprint**: a SHA-256 hash of the restaurant ID, each item's dish ID, quantity and unit price, the delivery address, and the active rules (diet, allergens, limit).
+2. It returns a random **confirmation ID**. Only the SHA-256 hash of the ID is stored, together with the user ID, the fingerprint and an expiry **five minutes** ahead. A new preview deletes any earlier unused confirmation for that user.
+3. `place_order` runs in one database transaction that holds a lock on the user's cart. It refuses if the ID is unknown, belongs to another user, is expired or was already used. It then recomputes the fingerprint and refuses if the cart, prices, address or rules changed since the preview.
+4. On success it marks the confirmation used, creates the order and its item snapshot, empties the cart and resets the temporary limits, all in the same transaction. Two simultaneous `place_order` calls with one ID result in exactly one order (covered by a test).
 
 **Second confirmation.** If the total is **above ₹2,000** or **above the user's profile budget**, `place_order` also requires `confirm_total` to equal the cart total, and otherwise answers `RECONFIRM_REQUIRED`. Outside Genie the server cannot know that a human actually said yes; it can only force the extra step.
 
+#### Confirmation sequence
+
+This sequence illustrates the server-side validation and transaction flow when an order is previewed and subsequently placed.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as AI Agent
+    participant K as Trust Kernel
+    participant DB as PostgreSQL
+
+    U->>A: Request food order
+    A->>K: Preview order
+    K->>K: Validate diet, allergens and budget
+    K->>DB: Store hashed confirmation ID
+    K-->>A: Return preview and confirmation ID
+    A-->>U: Display order summary
+
+    U->>A: Explicitly confirm
+    A->>K: Place order with confirmation ID
+    K->>DB: Lock cart and validate fingerprint
+    K->>K: Verify expiry, ownership and single-use status
+
+    alt Validation successful
+        K->>DB: Create order and mark confirmation used
+        K-->>A: Order placed
+        A-->>U: Show order confirmation
+    else Validation failed
+        K-->>A: Reject order
+        A-->>U: Explain validation failure
+    end
+```
+
 ### Genie's own gate
 
-In Genie the model never chooses the confirmation id or `confirm_total`. `apps/api/src/genie/guard.ts` releases `place_order` only when all of these hold:
+In Genie the model never chooses the confirmation ID or `confirm_total`. `apps/api/src/genie/guard.ts` releases `place_order` only when all of these hold:
 
 - a preview exists in this conversation, and it was shown in an **earlier** user turn;
 - the user's latest message is a clear yes (`isAffirmative`);
@@ -231,7 +299,7 @@ What this does not cover: names, cuisines and dish names are still third-party t
 
 ## Genie, the chat agent
 
-- **Endpoint:** `POST /api/genie/chat` returns Server-Sent Events: `conversation`, `text`, `tool_call`, `tool_result`, `cart`, `preview`, `order`, `done`, `error`. The confirmation id is never sent to the browser.
+- **Endpoint:** `POST /api/genie/chat` returns Server-Sent Events: `conversation`, `text`, `tool_call`, `tool_result`, `cart`, `preview`, `order`, `done`, `error`. The confirmation ID is never sent to the browser.
 - **Context.** Each turn the system prompt includes the user's diet, allergens, budget, city, the current cart, the last four orders ("your usual"), and the time in IST.
 - **Behaviour (prompt-driven):** act when there is something to search; ask exactly one short question when there is nothing to search or a reference has nothing to refer to ("make it two" with an empty cart); mention a substitute explicitly when an exact dish does not exist; reply in the user's language, including Hinglish.
 - **Tool results are compacted** before they go to the model to save tokens.
@@ -288,7 +356,7 @@ Last verified run on 2026-12-30 (Node 22 in the verification environment, local 
 | `commerce.test.ts` | Distance and overnight hours, every search filter, closed restaurants, mixed carts, order lifecycle, ownership, cancellation. |
 | `kernel.test.ts` | No dish in the whole dataset slips past an allergen or diet rule; untagged fish; stated limits; confirmation needed, single use, tied to the cart, private to the user, expiring, and race-safe; the second confirmation for large orders. |
 | `guard.test.ts` | What counts as a yes; place_order gating; the two-step confirmation. |
-| `genie.test.ts` | End to end with a fake LLM: a model that tries to place an order in the same turn as the preview is blocked; the id never reaches the browser. |
+| `genie.test.ts` | End to end with a fake LLM: a model that tries to place an order in the same turn as the preview is blocked; the ID never reaches the browser. |
 | `mcp.test.ts` | A full order through a real MCP client in both protocol modes. |
 | `search.test.ts` | Filler words, close matches that stay safe, thought-signature round trip. |
 | `signature.test.ts` | Genuine signatures kept, placeholder only on the first call of a step, nothing sent to other providers, no mutation of history. |
@@ -362,7 +430,7 @@ The app listens on `PORT`, trusts one proxy hop for client IPs, and keeps an SSE
 
 ## Project structure
 
-```
+```text
 apps/
   api/
     src/
@@ -376,10 +444,10 @@ apps/
       db/                      schema.sql and the seed script
     test/                      50 tests
     evals/                     eval runner, judge, oracle, report, preflight, perf, sigcheck
-  web/                         index.html, app.js, styles.css (no build step)
-data/                          restaurants.json, dishes.json, intents.json and the dataset notes
-render.yaml                    Render blueprint
-ARCHITECTURE.md                design decisions and trade-offs
+  web/                          index.html, app.js, styles.css (no build step)
+data/                           restaurants.json, dishes.json, intents.json and the dataset notes
+render.yaml                     Render blueprint
+ARCHITECTURE.md                 design decisions and trade-offs
 ```
 
 Database tables: `users`, `profiles`, `auth_tokens`, `restaurants`, `dishes`, `carts`, `cart_items`, `orders`, `order_items`, `confirmations`, `conversations`.
@@ -388,7 +456,7 @@ Database tables: `users`, `profiles`, `auth_tokens`, `restaurants`, `dishes`, `c
 
 - **Allergens:** name matching can both over-block and miss ingredients that are not tagged; there is no ingredient list per dish. Not a medical guarantee.
 - **Prompt injection:** restaurant descriptions are never exposed to the model, but there is no test that inspects model messages or that runs malicious dish or restaurant names through a live model.
-- **Confirmation outside Genie:** the server forces a preview, a single-use id and, for large orders, a second step, but it cannot prove a human said yes to an external client.
+- **Confirmation outside Genie:** the server forces a preview, a single-use ID and, for large orders, a second step, but it cannot prove a human said yes to an external client.
 - **Search stability:** results are ordered by rating and then price or delivery estimate, with no final tie-breaker and no pagination, so equal-rated results are not guaranteed to keep their order and there is no "next page".
 - **ETA:** straight-line distance at a fixed 25 km/h from the city centre by default, with no traffic and no routing provider.
 - **Dataset:** the data has no per-dish availability, only open or closed restaurants, and no biryani in Pune.
@@ -413,4 +481,4 @@ Earlier versions of this README had a single usage entry although commits contin
 
 ## Data
 
-`data/` contains the contest dataset (restaurants, dishes, sample intents) and its own notes in [`data/README.md`](data/README.md). It is loaded by `npm run db:setup`.
+`data/` contains the contest dataset (restaurants, dishes, sample intents) and its own notes in [`data/README.md`](data/README.md).
